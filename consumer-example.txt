@@ -1,0 +1,154 @@
+create project with following dependencies
+--------------------------------------------
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-webmvc</artifactId>
+		</dependency>
+		<!-- Kafka -->
+		<dependency>
+			<groupId>org.springframework.kafka</groupId>
+			<artifactId>spring-kafka</artifactId>
+		</dependency>	
+
+create application.roperties file
+---------------------------------
+spring.application.name=notification-service
+
+server.port=8082
+
+spring.kafka.bootstrap-servers=localhost:9092
+
+spring.kafka.consumer.group-id=notification-group
+spring.kafka.consumer.auto-offset-reset=earliest
+
+spring.kafka.consumer.key-deserializer=org.apache.kafka.common.serialization.StringDeserializer
+
+spring.kafka.consumer.value-deserializer=org.springframework.kafka.support.serializer.JacksonJsonDeserializer
+
+spring.kafka.consumer.properties.spring.json.trusted.packages=*
+
+spring.kafka.consumer.properties.spring.json.value.default.type=com.notification_service.dto.OrderEvent
+
+create a dto class to store incomming messages from kafaka
+----------------------------------------------------------
+package com.notification_service.dto;
+
+public class OrderEvent {
+
+    private Long orderId;
+    private String email;
+    private String status;
+
+    public Long getOrderId() {
+        return orderId;
+    }
+
+    public void setOrderId(Long orderId) {
+        this.orderId = orderId;
+    }
+
+    public String getEmail() {
+        return email;
+    }
+
+    public void setEmail(String email) {
+        this.email = email;
+    }
+
+    public String getStatus() {
+        return status;
+    }
+
+    public void setStatus(String status) {
+        this.status = status;
+    }
+}
+
+Create Kafkaconsumerconfig
+-------------------------
+
+package com.notification_service.kafka;
+
+import com.notification_service.dto.OrderEvent;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.common.serialization.StringDeserializer;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
+import org.springframework.kafka.core.*;
+import org.springframework.kafka.support.serializer.JacksonJsonDeserializer;
+
+import java.util.HashMap;
+import java.util.Map;
+
+@Configuration
+public class KafkaConsumerConfig {
+
+    @Bean
+    public ConsumerFactory<String, OrderEvent> consumerFactory() {
+
+        Map<String, Object> config = new HashMap<>();
+
+        config.put(
+                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG,
+                "localhost:9092"
+        );
+
+        config.put(
+                ConsumerConfig.GROUP_ID_CONFIG,
+                "notification-group"
+        );
+
+        JacksonJsonDeserializer<OrderEvent> deserializer =
+                new JacksonJsonDeserializer<>(OrderEvent.class);
+
+        deserializer.addTrustedPackages("*");
+
+        return new DefaultKafkaConsumerFactory<>(
+                config,
+                new StringDeserializer(),
+                deserializer
+        );
+    }
+
+    @Bean
+    public ConcurrentKafkaListenerContainerFactory<String, OrderEvent>
+    kafkaListenerContainerFactory() {
+
+        ConcurrentKafkaListenerContainerFactory<String, OrderEvent> factory =
+                new ConcurrentKafkaListenerContainerFactory<>();
+
+        factory.setConsumerFactory(consumerFactory());
+
+        return factory;
+    }
+}
+
+Create a class NotificationConsumer
+------------------------------------
+
+@Service
+public class NotificationConsumer {
+
+
+
+    @KafkaListener(
+            topics = "order-events",
+            groupId = "notification-group"
+    )
+    public void consume(OrderEvent event) {
+
+        System.out.println("Event Received : " + event.getEmail());
+
+        String subject = "Order Status Update";
+
+        String body =
+                "Order ID : " + event.getOrderId() +
+                        "\nStatus : " + event.getStatus();
+
+
+    }
+}
+
+
+
